@@ -1,6 +1,6 @@
 # Publishing Warden Rust
 
-The source is hosted at [dgtlss/warden-rust](https://github.com/dgtlss/warden-rust). crates.io publication is still pending. `warden-rust` is the intended package name; availability must be checked when you publish. Creating a GitHub repository does not reserve a crates.io name.
+The source is hosted at [dgtlss/warden-rust](https://github.com/dgtlss/warden-rust), and releases are distributed as [warden-rust on crates.io](https://crates.io/crates/warden-rust). This guide documents how to verify and publish a release.
 
 ## 1. Get the source
 
@@ -45,7 +45,7 @@ cargo login
 cargo publish --locked
 ```
 
-Only do this when ready to release. Published version contents are immutable: corrections need a new version. After publication, create a matching `v0.1.0` Git tag and GitHub release, and update the README's unpublished notice. Future versions require changing `version` in `Cargo.toml`, updating `Cargo.lock`, and repeating these checks.
+Only do this when ready to release. Published version contents are immutable: corrections need a new version. After publication, create a matching Git tag and GitHub release, and update any installation examples to the new version. Future versions require changing `version` in `Cargo.toml`, updating `Cargo.lock`, and repeating these checks.
 
 You can distribute directly from GitHub before a crates.io release:
 
@@ -60,7 +60,7 @@ For library consumers before publication, use a Git dependency pinned to a revie
 warden-rust = { git = "https://github.com/dgtlss/warden-rust", tag = "v0.1.0", optional = true, features = ["laravel"] }
 ```
 
-## 4. What users install after publication
+## 4. What users install
 
 For a dependency gate in CI:
 

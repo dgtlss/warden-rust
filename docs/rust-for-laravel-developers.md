@@ -17,7 +17,7 @@ This folder is a **package**, not a Laravel application. In Rust, a package is d
 | `composer audit` | `cargo audit`, installed by the `cargo-audit` package |
 | PHPUnit/Pest | `cargo test` |
 
-Composer packages use a vendor prefix (`dgtlss/warden`). crates.io package names are global: this package uses **`warden-rust`**, subject to registry availability when publishing. Inside Rust code, hyphens become underscores, so imports use `warden_rust`.
+Composer packages use a vendor prefix (`dgtlss/warden`). crates.io package names are global: this package uses **`warden-rust`**. Inside Rust code, hyphens become underscores, so imports use `warden_rust`.
 
 ## What each file does
 
@@ -35,7 +35,7 @@ Composer packages use a vendor prefix (`dgtlss/warden`). crates.io package names
 | `src/laravel.rs` | Optional service provider, native command, and effective production-config checks |
 | `tests/` | End-to-end CLI tests and scanner fixtures; some unit tests live alongside their Rust code |
 | `examples/laravel.rs` | Minimal compilable Laravel application registering the provider |
-| `examples/warden.yml` | Workflow for users to copy into their own application after publication |
+| `examples/warden.yml` | Workflow for users to copy into their own application |
 | `.github/workflows/ci.yml` | Checks for this package's own source code |
 | `target/` | Cargo-generated build output; do not commit or upload it |
 

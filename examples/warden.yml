@@ -1,4 +1,4 @@
-# Copy into an application's .github/workflows/warden.yml AFTER crates.io publication.
+# Copy into an application's .github/workflows/warden.yml.
 name: Warden
 on:
   push:

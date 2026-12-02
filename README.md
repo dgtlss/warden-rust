@@ -2,7 +2,7 @@
 
 A dependency security gate for [Laravel Rust](https://github.com/laravel/rust) applications and Cargo projects, inspired by [dgtlss/warden](https://github.com/dgtlss/warden).
 
-**This is the first Rust implementation, version 0.1.0. The source is available on [GitHub](https://github.com/dgtlss/warden-rust); the crate has not yet been published to crates.io.** Git and local installations work now. Registry installation commands apply after publication.
+**First Rust release: version 0.1.0.** Source: [GitHub](https://github.com/dgtlss/warden-rust). Package: [crates.io](https://crates.io/crates/warden-rust). API documentation: [docs.rs](https://docs.rs/warden-rust).
 
 Warden runs before deployment, reports dependency vulnerabilities, and exits with a predictable status so CI can stop an unsafe release. Its optional Laravel integration also checks loaded production configuration.
 
@@ -35,6 +35,13 @@ cargo install cargo-audit --version 0.23.0 --locked
 Warden does not install dependencies, update lockfiles, execute npm install scripts, or apply fixes. `cargo-audit` updates its advisory database and may update registry caches; `npm audit` contacts the configured registry. Scanner caches are outside the application. RustSec and npm determine advisory coverage; private crates may have no public advisories.
 
 ## Try it locally now
+
+Install the released executable:
+
+```sh
+cargo install warden-rust --version 0.1.0 --locked
+warden-rust audit --root /absolute/path/to/your/laravel-rust-app
+```
 
 Clone the source, then run it from this package's directory:
 
@@ -72,18 +79,18 @@ The standalone executable does not need a Laravel dependency. It works with ordi
 
 ## Add the Laravel command to an application
 
-Add an optional Git dependency in the application's `Cargo.toml` while the crate awaits publication:
+Add an optional dependency in the application's `Cargo.toml`:
 
 ```toml
 [dependencies]
 # Keep your existing dependencies here.
-warden-rust = { git = "https://github.com/dgtlss/warden-rust", branch = "main", optional = true, features = ["laravel"] }
+warden-rust = { version = "0.1", optional = true, features = ["laravel"] }
 
 [features]
 warden = ["dep:warden-rust"]
 ```
 
-Keep existing feature definitions, and do not add `warden` to the default features. Commit the application's `Cargo.lock` to pin the selected Git revision. After publication, replace the `git` and `branch` fields with `version = "0.1"`. For local package development, replace them with `path = "/absolute/path/to/warden-rust"`.
+Keep existing feature definitions, and do not add `warden` to the default features. Commit the application's `Cargo.lock` to pin dependency versions. For local package development, replace `version = "0.1"` with `path = "/absolute/path/to/warden-rust"`.
 
 Register the provider in the existing application builder in `src/app.rs`:
 
@@ -162,14 +169,14 @@ JSON stdout contains only the report. Cargo compiler messages from `cargo run` g
 
 ## CI and scheduled monitoring
 
-Once the crate is published, users can install the standalone command without adding it to their application:
+Users can install the standalone command without adding it to their application:
 
 ```sh
 cargo install warden-rust --version 0.1.0 --locked
 warden-rust audit --fail-on=high
 ```
 
-Copy [the example workflow](examples/warden.yml) to **the consuming application's** `.github/workflows/warden.yml` after publication. It runs on pull requests, pushes, and a daily schedule, and retains the JSON report even when the gate fails. The scheduled run matters: new advisories can affect unchanged code. GitHub handles workflow-failure notifications according to each user's repository notification settings. Built-in Slack/Discord/Teams/email delivery is not implemented in this version.
+Copy [the example workflow](examples/warden.yml) to **the consuming application's** `.github/workflows/warden.yml`. It runs on pull requests, pushes, and a daily schedule, and retains the JSON report even when the gate fails. The scheduled run matters: new advisories can affect unchanged code. GitHub handles workflow-failure notifications according to each user's repository notification settings. Built-in Slack/Discord/Teams/email delivery is not implemented in this version.
 
 For the native production checks, add an application-specific CI step that boots your app with the intended deployment configuration and runs `cargo run --features warden -- warden:audit --profile=production`. The generic workflow intentionally uses the standalone dependency scan because it cannot supply an application's production secrets or startup services.
 
@@ -186,6 +193,6 @@ cargo package --locked
 
 The native integration is tested against the published Laravel Rust 0.1.4 crate. The `laravel` feature is off by default, so the standalone tool does not compile the framework. Tests use fake scanner processes for reproducible vulnerable, failed, and timed-out scans; live scanner checks are separate from the unit suite.
 
-See [the publishing guide](docs/publishing.md) for crates.io publication and the exact commands your users will run. The source repository is available; crates.io publication is still pending.
+See [the publishing guide](docs/publishing.md) for the release process and the exact commands your users will run.
 
 MIT licensed. Created by Nathan Langer, author of [dgtlss/warden](https://github.com/dgtlss/warden).
