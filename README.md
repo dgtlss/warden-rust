@@ -1,184 +1,261 @@
 # Warden Rust
 
-A dependency security gate for [Laravel Rust](https://github.com/laravel/rust) applications and Cargo projects, inspired by [dgtlss/warden](https://github.com/dgtlss/warden).
+A security gate for [Laravel Rust](https://github.com/laravel/rust) applications and Cargo projects, ported from [dgtlss/warden](https://github.com/dgtlss/warden).
 
-**First Rust release: version 0.1.0.** Source: [GitHub](https://github.com/dgtlss/warden-rust). Package: [crates.io](https://crates.io/crates/warden-rust). API documentation: [docs.rs](https://docs.rs/warden-rust).
+Source: [GitHub](https://github.com/dgtlss/warden-rust). Package: [crates.io](https://crates.io/crates/warden-rust). API documentation: [docs.rs](https://docs.rs/warden-rust).
 
-Warden runs before deployment, reports dependency vulnerabilities, and exits with a predictable status so CI can stop an unsafe release. Its optional Laravel integration also checks loaded production configuration.
+Warden runs before you deploy. It audits your dependencies, supply chain, source code and production configuration, then exits with a predictable status, so CI can stop an unsafe release. You can run it as a standalone command, or as `warden:audit` inside your Laravel Rust application.
 
-## What this version covers
+New to Rust? Read [Rust explained for a Laravel developer](docs/rust-for-laravel-developers.md) first.
 
-- Audits every entry in `Cargo.lock` through `cargo-audit` and the RustSec advisory database, including transitive, development, build, and target-specific dependencies.
-- Reports RustSec maintenance notices and blocks unsoundness advisories. Vulnerabilities without a CVSS score remain visible as `unknown` and block every threshold except `never`.
-- Automatically runs `npm audit` for `package-lock.json` or `npm-shrinkwrap.json`; shrinkwrap takes precedence. Includes development, optional, and peer dependencies, even when `NODE_ENV=production`.
-- Provides readable console output and a separate, versioned JSON report contract.
-- Registers `warden:audit` through a Laravel Rust service provider when the `laravel` feature is enabled.
-- Checks six production settings using the running Laravel application's effective configuration.
-- Treats missing tools, missing lockfiles, filtered Cargo reports, malformed scanner output, timeouts, unsupported JavaScript lockfiles, and registry failures as incomplete scans.
-
-This is **not feature parity with PHP Warden**. It does not include PHP/Blade or Rust source analysis, Composer/platform audits, lockfile synchronization checks, expiring suppressions, baselines, SARIF/JUnit exports, built-in webhook/email delivery, or CI-file generation. It does not assess build scripts, proc-macro behavior, arbitrary supply-chain compromises, or the safety of application code. A passing result means the selected checks completed without findings meeting the gate threshold.
-
-## Requirements
-
-- Rust 1.99 or newer and Cargo, matching the Laravel Rust application's minimum.
-- `cargo-audit` 0.23.0 on `PATH` (the tested scanner version).
-- npm 7 or newer when an npm lockfile exists (tested with npm 11.20.0).
-- Network access to RustSec, Cargo registries, and the configured npm registry. Warden does not implement an offline mode.
-- macOS or Linux. Windows scanner launching is not supported in this initial release.
-
-Install the scanner once on each developer machine or CI runner:
+## Quick start
 
 ```sh
 cargo install cargo-audit --version 0.23.0 --locked
-```
+cargo install warden-rust --version 1.0.0 --locked
 
-Warden does not install dependencies, update lockfiles, execute npm install scripts, or apply fixes. `cargo-audit` updates its advisory database and may update registry caches; `npm audit` contacts the configured registry. Scanner caches are outside the application. RustSec and npm determine advisory coverage; private crates may have no public advisories.
-
-## Try it locally now
-
-Install the released executable:
-
-```sh
-cargo install warden-rust --version 0.1.0 --locked
-warden-rust audit --root /absolute/path/to/your/laravel-rust-app
-```
-
-Clone the source, then run it from this package's directory:
-
-```sh
-git clone https://github.com/dgtlss/warden-rust.git
-cd warden-rust
-```
-
-```sh
-cargo run -- audit --root /absolute/path/to/your/laravel-rust-app
-cargo run -- audit --root /absolute/path/to/your/laravel-rust-app --format=json
-```
-
-Or install the standalone executable from this directory:
-
-```sh
-cargo install --path . --locked
-```
-
-Then, from an application's Cargo workspace root:
-
-```sh
+cd /path/to/your/app          # the Cargo workspace root, where Cargo.lock lives
+warden-rust init --ci github  # writes warden.toml and .github/workflows/warden.yml
 warden-rust audit
-warden-rust audit --fail-on=high
-warden-rust audit --format=json > warden-report.json
 ```
 
-You can also install directly from GitHub:
+## What it checks
+
+Each audit can be selected with `--only` and `--skip`, or with `only`/`skip` in `warden.toml`.
+
+| Audit | What it does |
+| --- | --- |
+| `cargo` | Every `Cargo.lock` entry against the RustSec database, via `cargo-audit`. Unsound crates block; unmaintained, yanked and notice warnings are advisory. |
+| `npm` | `npm audit` for `package-lock.json` or `npm-shrinkwrap.json`, one finding per advisory (`GHSA-…`). Skipped when there is no npm lockfile. |
+| `supply-chain` | A `Cargo.lock` that no longer matches `Cargo.toml`, npm manifest/lockfile drift, insecure registries or TLS settings in Cargo configuration, Git and path dependencies (policy), unpinned Git dependencies, crates that run code at build time, and, optionally, crates released within a review window. |
+| `laravel-config` | A tracked `.env` file in every profile. With `--profile=production` in the Laravel command: the loaded application configuration (see below). |
+| `platform` | The active compiler against your dependencies' minimum Rust versions and your configured minimums; a `rust-toolchain.toml` pin. |
+| `source` | Provider credentials (AWS, GitHub, GitLab, Stripe, Slack, Google, OpenAI, Anthropic, npm, crates.io, private keys) and secret-named literals in source, config and CI files. Rust analysis of request data reaching a shell, unbound SQL, file paths, outbound URLs and redirects; disabled TLS checks; removed CSRF middleware; weak hashes, random generators and ciphers in security contexts. MiniJinja `|safe`, JSON in attributes and POST forms without `csrf_field()`. |
+| `storage` | Production profile only: world-readable `.env`, world-writable or unwritable runtime directories. The Laravel command uses your configured storage, log and local disk paths. |
+
+Run `warden-rust rules` to list every rule with its default disposition.
+
+Source analysis reads files; it never builds your project, runs build scripts or expands macros. It is a pattern- and syntax-tree analysis, not a compiler: it does not follow data across functions, see macro-generated code or resolve every type. Laravel Rust's `db::raw!("… {value} …")` binds values, so it is not reported. `.env` files are never read; secrets are reported by location and a one-way fingerprint, never by value.
+
+## Commands
+
+| Command | Purpose |
+| --- | --- |
+| `warden-rust audit` | Run the audits and apply the gate. |
+| `warden-rust baseline --reason TEXT --expires YYYY-MM-DD` | Accept today's findings as reviewed exceptions until a date. |
+| `warden-rust init [--ci github\|gitlab] [--force]` | Write a starter `warden.toml` and a CI pipeline. |
+| `warden-rust rules` | List the rule catalogue. |
+
+The Laravel commands are `warden:audit`, `warden:baseline` and `warden:init`, with the same options.
+
+### Audit options
+
+| Option | Default | Purpose |
+| --- | --- | --- |
+| `--root PATH` | Workspace root containing the current directory; Laravel uses `app.base_path` | Application root |
+| `--config PATH` | `warden.toml` in the root | Configuration file |
+| `--fail-on low\|medium\|high\|critical\|never` | `low` | Gate threshold; all findings are still reported |
+| `--profile ci\|production\|local` | `ci` | `production` adds deployment checks; `local` currently runs the same audits as `ci` |
+| `--scope all\|production` | `all` | `production` drops dev-only Cargo and npm dependencies, but keeps build scripts and procedural macros |
+| `--only` / `--skip AUDIT,…` | All | Select audits |
+| `--no-npm` | Off | Same as `--skip=npm` |
+| `--package`, `--features`, `--all-features`, `--no-default-features`, `--target` | | Cargo graph selection for scope and supply-chain checks |
+| `--timeout SECONDS` | `120` | Deadline per scanner or audit (1–3600) |
+| `--format FORMAT` | `console` | `console`, `json`, `github`, `gitlab`, `gitlab-dependency`, `sarif`, `junit` |
+| `--output-file PATH` | | Write `--format` output to a file; stdout shows the console summary |
+| `--report FORMAT:PATH` | | Write another report from the same scan; repeatable |
+| `--notify` / `--notify-on-finding` | Off | Send configured notifications |
+
+Command-line options override `warden.toml`, which overrides the defaults.
+
+### Exit codes
+
+| Exit | Meaning |
+| --- | --- |
+| `0` | Every selected audit completed and no finding met the threshold |
+| `1` | At least one enforced finding met the threshold |
+| `2` | The scan was incomplete, or the configuration, policy or report destinations were invalid |
+
+`never` stops findings from failing the build, **not errors**. A finding with no severity score (`unknown`) blocks at every threshold except `never`. Advisory findings never block. An audit that fails keeps the findings from audits that completed.
+
+## Configuration
+
+`warden-rust init` writes a commented `warden.toml`. Unknown keys, invalid values, unknown audits or rules, and contradictory selections stop the scan with exit `2` before any scanner runs.
+
+```toml
+profile = "ci"
+scope = "all"
+fail_on = "high"
+skip = ["storage"]
+
+[rule_overrides]
+"source.rust.debug-call" = "off"          # enforced, advisory or off
+"supply-chain.cargo.git.unpinned" = "enforced"
+
+[supply_chain]
+allow_git = false                          # Git dependencies become blocking findings
+check_release_age = true                   # needs network access to crates.io
+minimum_release_age_days = 3
+
+[platform]
+minimum_rust = "1.99"
+```
+
+All sections: top level (`profile`, `scope`, `fail_on`, `timeout`, `only`, `skip`, `baseline`, `environment_file`), `rule_overrides`, `ignore_findings`, `cargo`, `supply_chain`, `platform`, `source`, `notifications`.
+
+## Accepting findings
+
+**Ignore rules** in `warden.toml` accept one advisory, optionally one exact occurrence:
+
+```toml
+[[ignore_findings]]
+id = "RUSTSEC-2020-0071"
+reason = "Only used at build time; tracked in SEC-142."
+expires_at = "2027-03-31"            # inclusive, UTC
+# fingerprint = "…"                  # from a report; limits the rule to that occurrence
+```
+
+**Baselines** record every current finding by fingerprint:
 
 ```sh
-cargo install --git https://github.com/dgtlss/warden-rust --branch main --locked
+warden-rust baseline --reason "Existing issues, reviewed in SEC-140" --expires 2027-03-31
+git add warden-baseline.json
 ```
 
-The standalone executable does not need a Laravel dependency. It works with ordinary Cargo projects too. Commit `Cargo.lock` for applications and run from the **workspace root**, where Cargo puts the shared lockfile. Warden does not search upward for a different lockfile.
+New findings, including a second advisory in the same package, still fail the gate. Each entry needs a reason and a real expiry date; expired or malformed entries stop the scan. Warden refuses to write a baseline from an incomplete scan, and ignores the existing baseline while generating a new one. Accepted findings stay visible in `ignored_findings`, and in SARIF as suppressed results.
 
-## Add the Laravel command to an application
+Fingerprints are SHA-256 hashes of the rule, package, version, source, file and line. They don't change when titles, severities or wording change.
+
+## Reports
+
+```sh
+warden-rust audit --format=github \
+  --report=json:warden-report.json \
+  --report=sarif:warden.sarif \
+  --report=junit:warden-junit.xml
+```
+
+All reports come from one scan, with one timestamp and one result. Report paths are relative to the application root. Warden checks every destination before scanning, and refuses missing directories, symlinks, two reports to the same file (including via `..` or hard links), and scanned inputs such as `Cargo.lock` or `warden.toml`. Each file is written in full or not at all. A write failure exits `2`.
+
+- `json`: the Warden Rust schema, `schema_version` `2.0.0`. It is not PHP Warden's schema.
+- `sarif`: SARIF 2.1.0 for GitHub code scanning.
+- `github`: workflow annotations; only blocking findings are `::error`.
+- `gitlab`: Code Quality; `gitlab-dependency`: dependency scanning (dependency findings only).
+- `junit`: one test suite per audit; only blocking findings fail.
+
+## Notifications
+
+Notifications are sent only with `--notify` or `--notify-on-finding`. Webhook URLs are secrets, so `warden.toml` names the environment variables that hold them:
+
+```toml
+[notifications]
+slack_webhook_env = "WARDEN_SLACK_WEBHOOK"
+discord_webhook_env = "WARDEN_DISCORD_WEBHOOK"
+teams_webhook_env = "WARDEN_TEAMS_WEBHOOK"   # Teams Workflows webhook
+email_recipients = ["security@example.com"]  # Laravel warden:audit only
+only_on_findings = false
+# on_errors = false                          # don't notify about incomplete scans alone
+```
+
+| Blocking findings | Scan incomplete | `only_on_findings` | `on_errors` | Sent |
+| --- | --- | --- | --- | --- |
+| yes | any | any | any | yes |
+| no | yes | any | unset or `true` | yes |
+| no | yes | any | `false` | no |
+| no | no | `false` | any | yes ("all clear") |
+| no | no | `true` | any | no |
+
+`--notify-on-finding` sets `only_on_findings`. Suppressed, advisory and below-threshold findings don't count as blocking. Delivery failures are printed to stderr and never change the exit code. Webhook URLs only accept `https://` and are never printed. Email uses the application's mailer, so it works only in `warden:audit`. Laravel Rust's default `log` mailer writes messages to the log instead of sending them.
+
+## Add the Laravel commands to an application
 
 Add an optional dependency in the application's `Cargo.toml`:
 
 ```toml
 [dependencies]
-# Keep your existing dependencies here.
-warden-rust = { version = "0.1", optional = true, features = ["laravel"] }
+warden-rust = { version = "1", optional = true, features = ["laravel"] }
 
 [features]
 warden = ["dep:warden-rust"]
 ```
 
-Keep existing feature definitions, and do not add `warden` to the default features. Commit the application's `Cargo.lock` to pin dependency versions. For local package development, replace `version = "0.1"` with `path = "/absolute/path/to/warden-rust"`.
-
-Register the provider in the existing application builder in `src/app.rs`:
+Register the provider in `src/app.rs`:
 
 ```rust,ignore
 Application::configure()
-    // Keep your routing, migrations and other application configuration.
     .with_providers(|_providers| {
         #[cfg(feature = "warden")]
         _providers.add(warden_rust::laravel::WardenServiceProvider);
     })
 ```
 
-If you already have a `.with_providers(...)` callback, add that conditional registration to it. Rust does not perform Composer-style package discovery: compiling the dependency and registering its provider are explicit steps.
-
-Run the command with the application's feature enabled:
+Run it:
 
 ```sh
 cargo run --features warden -- warden:audit
-cargo run --features warden -- warden:audit --fail-on=high --format=json
-cargo run --features warden -- warden:audit --profile=production
+cargo run --features warden -- warden:audit --profile=production --fail-on=high
 ```
 
-The production command must run with the configuration and secrets intended for deployment. CI does not automatically have production configuration. Like all Laravel commands, it boots the application, so application/provider startup requirements still apply; a framework boot failure occurs before Warden can generate a report.
-
-Build the deployment artifact without enabling the `warden` feature:
-
-```sh
-cargo build --release --locked
-```
-
-An optional normal dependency is used because Rust's `[dev-dependencies]` are unavailable to the application's regular binary. See [Rust explained for a Laravel developer](docs/rust-for-laravel-developers.md) for the package layout and vocabulary.
+Build the deployment without the feature (`cargo build --release --locked`), so Warden isn't part of your production binary. Rust has no Composer-style package discovery: adding the dependency and registering the provider are both explicit steps.
 
 ### Production checks
 
-`--profile=production` adds these checks to the dependency scan:
+`--profile=production` in `warden:audit` checks the configuration the application actually loaded. It must run with the configuration and secrets intended for deployment.
 
 | Rule | Required condition | Severity |
 | --- | --- | --- |
-| `laravel.app.debug` | Debug mode is disabled | High |
+| `laravel.app.debug` | Debug mode is disabled | Critical |
 | `laravel.app.environment` | Environment is `production` | Medium |
-| `laravel.app.https` | Application URL starts with `https://` | High |
-| `laravel.app.key` | Application key is present and nonempty | Critical |
-| `laravel.session.http-only` | Session cookie has HttpOnly enabled | High |
+| `laravel.app.https` | `APP_URL` uses `https://` | High |
+| `laravel.app.key` | `APP_KEY` and previous keys are valid for the configured cipher | Critical |
+| `laravel.session.http-only` | Session cookie is HttpOnly | High |
 | `laravel.session.secure` | Session cookie is HTTPS-only | High |
+| `laravel.cors.wildcard-credentials` | No credentialed CORS for any origin | High |
+| `laravel.cors.wildcard-origin` | CORS origins are listed (advisory) | Low |
 
-When `SESSION_SECURE_COOKIE` is unset, the secure-cookie check follows Laravel's inference from `APP_URL`. The key check tests presence only, not key strength or validity. Session checks assume a session-enabled web application. Warden reports rule names and remediation, never the key or raw environment values.
+The standalone command can't load your application, so `warden-rust audit --profile=production` reports these checks as incomplete (exit `2`) unless you skip `laravel-config`.
 
-The standalone executable accepts only the `ci` profile in practice: requesting `production` produces exit `2` because a separate executable cannot inspect an application's loaded configuration.
+## Custom audits
 
-## Options and exit codes
+Custom audits are Rust code compiled into your binary; Warden never loads code named in configuration. Implement `CustomAudit`, register it on a `Runner`, and give it a unique ID. See [`examples/custom_audit.rs`](examples/custom_audit.rs) for a complete program. In a Laravel application:
 
-Both commands accept:
+```rust,ignore
+// In src/app.rs, inside .with_providers(|providers| { … }):
+let runner = warden_rust::Runner::new()
+    .register(MyAudit)
+    .expect("unique custom audit ID");
+providers.add(
+    warden_rust::laravel::WardenServiceProvider::with_runner(runner)
+        .expect("Warden runner installed once"),
+);
+```
 
-| Option | Default | Purpose |
-| --- | --- | --- |
-| `--root PATH` | Current directory; Laravel command uses `app.base_path` | Directory containing `Cargo.lock` and any npm lockfile |
-| `--fail-on low\|medium\|high\|critical\|never` | `low` | Gate threshold; all findings are still reported |
-| `--profile ci\|production` | `ci` | Dependency scan, optionally with Laravel production checks |
-| `--format console\|json` | `console` | Output written to stdout |
-| `--timeout SECONDS` | `120` | Deadline per scanner, between 1 and 3600 seconds |
-| `--no-npm` | Off | Explicitly skip JavaScript coverage |
-
-| Exit | Meaning |
-| --- | --- |
-| `0` | All selected checks completed; no finding met the failure threshold |
-| `1` | At least one security finding met the failure threshold |
-| `2` | The scan was incomplete or configuration/arguments were invalid |
-
-`never` disables failure for findings, **not errors**. Informational maintenance/yanked/notice warnings do not block. Security findings with no severity score block conservatively even at `critical`. npm's `moderate` maps to `medium`; its `info` findings remain below the minimum `low` threshold.
-
-Warden bounds each scanner's output (16 MiB stdout, 1 MiB stderr). It kills and waits for the direct scanner process on timeout. Arbitrary descendant processes are not managed as a process group. npm installation scripts are disabled. Scanner stderr and registry response bodies are not copied into reports, since they may contain credentials. Run the named scanner directly for detailed diagnostics if Warden reports an operational error.
-
-`cargo-audit` uses project/user `.cargo/audit.toml`. Warden rejects reports with ignored advisories, severity filters, or target filters rather than silently accepting reduced coverage. It requests all warning categories. Other scanner settings, including registry/database configuration, remain under your control. Review them in CI. Frontend auditing covers only the selected root npm lockfile; it does not recursively discover independent nested projects. Unsupported Yarn, pnpm, or Bun locks make the scan incomplete, including when they coexist with an npm lockfile. Run their native audits separately and deliberately use `--no-npm` if needed.
-
-JSON stdout contains only the report. Cargo compiler messages from `cargo run` go to stderr; application code may produce its own logs. `schema_version` is `1.0.0` and belongs to Warden Rust, independently of PHP Warden's schema. Reports contain `fail_on`, `findings`, `errors`, `completed`, `skipped`, and `exit_code`. Operational errors take precedence over findings, while successfully completed scanners retain their findings.
+Results are validated: an audit that returns findings for another audit ID, panics or times out makes the scan incomplete.
 
 ## CI and scheduled monitoring
 
-Users can install the standalone command without adding it to their application:
+`warden-rust init --ci github` writes `.github/workflows/warden.yml` ([example](examples/warden.yml)); `--ci gitlab` writes `.gitlab/warden.gitlab-ci.yml` for you to `include`. Both run daily as well as on changes, because new advisories affect unchanged code. Both keep their reports when the gate fails. `init` never replaces `warden.toml` or a file you wrote; `--force` replaces only files it generated earlier.
 
-```sh
-cargo install warden-rust --version 0.1.0 --locked
-warden-rust audit --fail-on=high
-```
+## Requirements and limits
 
-Copy [the example workflow](examples/warden.yml) to **the consuming application's** `.github/workflows/warden.yml`. It runs on pull requests, pushes, and a daily schedule, and retains the JSON report even when the gate fails. The scheduled run matters: new advisories can affect unchanged code. GitHub handles workflow-failure notifications according to each user's repository notification settings. Built-in Slack/Discord/Teams/email delivery is not implemented in this version.
+- Rust 1.99 or newer, `cargo-audit` 0.23.0, and npm 7+ when an npm lockfile exists.
+- `git` for the tracked-`.env` check. Without Git or outside a repository, the check is not performed.
+- Network access to RustSec, your Cargo registries and your npm registry. There is no offline mode.
+- macOS or Linux.
+- Yarn, pnpm and Bun lockfiles make the scan incomplete. Run their own audits and use `--no-npm`.
+- `cargo-audit` filters in `.cargo/audit.toml` (ignore lists, severity or target filters) are rejected, so they can't silently reduce coverage. Use Warden's ignore rules instead.
+- A passing result means the selected checks completed without findings at the threshold. It does not prove the application is secure.
 
-For the native production checks, add an application-specific CI step that boots your app with the intended deployment configuration and runs `cargo run --features warden -- warden:audit --profile=production`. The generic workflow intentionally uses the standalone dependency scan because it cannot supply an application's production secrets or startup services.
+Warden does not install packages, modify lockfiles, run npm install scripts or apply fixes. Scanner output is bounded, and scanner stderr (which can contain registry credentials) is never copied into reports.
+
+## Upgrading from 0.1
+
+See [CHANGELOG.md](CHANGELOG.md). In short:
+
+- More audits run by default. `--only=cargo,npm` reproduces the 0.1 scan.
+- JSON reports use schema `2.0.0`.
+- npm findings are per advisory (`GHSA-…`) instead of per package (`npm.<package>`).
+- `laravel.app.debug` is now critical, and `laravel.app.key` now rejects malformed keys.
 
 ## Develop and publish
 
@@ -191,8 +268,6 @@ cargo doc --locked --all-features --no-deps
 cargo package --locked
 ```
 
-The native integration is tested against the published Laravel Rust 0.1.4 crate. The `laravel` feature is off by default, so the standalone tool does not compile the framework. Tests use fake scanner processes for reproducible vulnerable, failed, and timed-out scans; live scanner checks are separate from the unit suite.
-
-See [the publishing guide](docs/publishing.md) for the release process and the exact commands your users will run.
+The Laravel integration is tested against Laravel Rust 0.1.4. Tests use fake scanner programs for vulnerable, failed and timed-out scans. See [the publishing guide](docs/publishing.md) for releasing.
 
 MIT licensed. Created by Nathan Langer, author of [dgtlss/warden](https://github.com/dgtlss/warden).

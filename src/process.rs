@@ -7,6 +7,8 @@ use tokio::{
 pub(crate) struct Output {
     pub code: i32,
     pub stdout: Vec<u8>,
+    /// Bounded standard error. Never copied into reports: it can contain registry credentials.
+    pub stderr: Vec<u8>,
 }
 
 async fn read_limited(stream: impl AsyncRead + Unpin, limit: u64) -> Result<Vec<u8>, String> {
@@ -58,8 +60,9 @@ pub(crate) async fn run(
     })
     .await;
     match result {
-        Ok(Ok((stdout, _, status))) => Ok(Output {
+        Ok(Ok((stdout, stderr, status))) => Ok(Output {
             stdout,
+            stderr,
             code: status.code().ok_or("Scanner was terminated by a signal.")?,
         }),
         other => {

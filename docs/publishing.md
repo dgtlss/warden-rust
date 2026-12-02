@@ -51,13 +51,13 @@ You can distribute directly from GitHub before a crates.io release:
 
 ```sh
 # Users run this after the repository and a reviewed tag exist.
-cargo install --git https://github.com/dgtlss/warden-rust --tag v0.1.0 --locked
+cargo install --git https://github.com/dgtlss/warden-rust --tag v1.0.0 --locked
 ```
 
 For library consumers before publication, use a Git dependency pinned to a reviewed tag instead of the local path:
 
 ```toml
-warden-rust = { git = "https://github.com/dgtlss/warden-rust", tag = "v0.1.0", optional = true, features = ["laravel"] }
+warden-rust = { git = "https://github.com/dgtlss/warden-rust", tag = "v1.0.0", optional = true, features = ["laravel"] }
 ```
 
 ## 4. What users install
@@ -66,7 +66,7 @@ For a dependency gate in CI:
 
 ```sh
 cargo install cargo-audit --version 0.23.0 --locked
-cargo install warden-rust --version 0.1.0 --locked
+cargo install warden-rust --version 1.0.0 --locked
 warden-rust audit --fail-on=high
 ```
 
@@ -74,7 +74,7 @@ For the Laravel Rust command, add this to their application's `Cargo.toml`:
 
 ```toml
 [dependencies]
-warden-rust = { version = "0.1", optional = true, features = ["laravel"] }
+warden-rust = { version = "1", optional = true, features = ["laravel"] }
 
 [features]
 warden = ["dep:warden-rust"]
