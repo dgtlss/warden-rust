@@ -1,0 +1,40 @@
+[package]
+name = "warden-rust"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+description = "A dependency security gate for Laravel Rust applications and Cargo projects"
+license = "MIT"
+authors = ["Nathan Langer"]
+readme = "README.md"
+repository = "https://github.com/dgtlss/warden-rust"
+documentation = "https://docs.rs/warden-rust"
+keywords = ["laravel", "security", "audit", "rustsec", "ci"]
+categories = ["development-tools", "command-line-utilities"]
+include = ["src/**", "examples/**", "tests/**", "Cargo.toml", "Cargo.lock", "README.md", "LICENSE", "docs/**"]
+
+[package.metadata.docs.rs]
+all-features = true
+
+[features]
+default = []
+laravel = ["dep:laravel"]
+
+[dependencies]
+clap = { version = "4.5", features = ["derive"] }
+cvss = "3"
+laravel = { package = "laravel-rust", version = "0.1.4", default-features = false, optional = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "io-util", "time"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[[bin]]
+name = "warden-rust"
+path = "src/main.rs"
+
+[[example]]
+name = "laravel"
+required-features = ["laravel"]

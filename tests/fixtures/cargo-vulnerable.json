@@ -1,0 +1,12 @@
+{
+  "settings": { "ignore": [], "severity": null, "target_arch": [], "target_os": [], "informational_warnings": ["notice", "unmaintained", "unsound"] },
+  "vulnerabilities": {
+    "found": true, "count": 1,
+    "list": [{
+      "advisory": { "id": "RUSTSEC-2020-0071", "title": "Potential segfault in localtime_r invocations", "cvss": null },
+      "package": { "name": "time", "version": "0.1.44" },
+      "versions": { "patched": [">=0.2.23"] }
+    }]
+  },
+  "warnings": {}
+}

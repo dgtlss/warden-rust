@@ -1,0 +1,5 @@
+{
+  "settings": { "ignore": [], "severity": null, "target_arch": [], "target_os": [], "informational_warnings": ["notice", "unmaintained", "unsound"] },
+  "vulnerabilities": { "found": false, "count": 0, "list": [] },
+  "warnings": {}
+}

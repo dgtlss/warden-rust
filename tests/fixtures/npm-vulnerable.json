@@ -1,0 +1,10 @@
+{
+  "auditReportVersion": 2,
+  "vulnerabilities": {
+    "lodash": {
+      "name": "lodash", "severity": "high", "range": "<4.17.21",
+      "via": [{ "title": "Command Injection in lodash", "url": "https://github.com/advisories/GHSA-35jh-r3h4-6jhm" }]
+    }
+  },
+  "metadata": { "vulnerabilities": { "total": 1 } }
+}

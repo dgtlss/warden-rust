@@ -1,0 +1,33 @@
+# Copy into an application's .github/workflows/warden.yml AFTER crates.io publication.
+name: Warden
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install scanners and Warden
+        run: |
+          cargo install cargo-audit --version 0.23.0 --locked
+          cargo install warden-rust --version 0.1.0 --locked
+      - name: Audit locked dependencies
+        run: warden-rust audit --fail-on=high --format=json > warden-report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: warden-report
+          path: warden-report.json
+          if-no-files-found: warn
+          retention-days: 14
