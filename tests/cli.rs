@@ -24,9 +24,12 @@ fn scanner(root: &std::path::Path, name: &str, json: &str, code: u8) {
     );
 }
 
+/// The scanner tests exercise cargo-audit and npm only; the other audits need real toolchains.
+const SCANNERS_ONLY: &str = "--skip=supply-chain,platform,source,storage,laravel-config";
+
 fn run(root: &std::path::Path, args: &[&str]) -> (Output, Report) {
     let output = Command::new(env!("CARGO_BIN_EXE_warden-rust"))
-        .args(["audit", "--format=json"])
+        .args(["audit", "--format=json", SCANNERS_ONLY])
         .args(args)
         .current_dir(root)
         .env("PATH", root)

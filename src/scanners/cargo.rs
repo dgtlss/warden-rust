@@ -42,6 +42,7 @@ struct Advisory {
 struct Package {
     name: String,
     version: String,
+    source: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -116,10 +117,12 @@ pub(crate) fn parse(bytes: &[u8], code: i32) -> Result<Vec<Finding>, String> {
             source: "cargo".into(),
             package: Some(item.package.name),
             version: Some(item.package.version),
+            package_source: item.package.source,
             advisory: false,
             title: item.advisory.title,
             remediation,
             path: "Cargo.lock".into(),
+            ..Finding::default()
         });
     }
     for (kind, warnings) in report.warnings {
@@ -151,6 +154,7 @@ pub(crate) fn parse(bytes: &[u8], code: i32) -> Result<Vec<Finding>, String> {
                 source: "cargo".into(),
                 package: Some(warning.package.name),
                 version: Some(warning.package.version),
+                package_source: warning.package.source,
                 severity: if unsound {
                     Severity::Unknown
                 } else {
@@ -159,6 +163,7 @@ pub(crate) fn parse(bytes: &[u8], code: i32) -> Result<Vec<Finding>, String> {
                 advisory: !unsound,
                 remediation: "Review the advisory and update or replace this dependency.".into(),
                 path: "Cargo.lock".into(),
+                ..Finding::default()
             });
         }
     }
